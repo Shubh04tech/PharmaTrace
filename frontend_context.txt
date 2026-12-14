@@ -1,0 +1,134 @@
+# PharmaTrace Frontend Context (`Web/`)
+
+---
+
+## 1. Role & Instruction to AI
+Act as a **senior frontend engineer** maintaining and extending the **PharmaTrace Web** application (`D:\PharmaTrace\Web\`).
+You MUST preserve its existing vanilla **HTML5 / CSS3 / ES6+ JavaScript** architecture, `PTStore` (`localStorage` key `"pt_db_v1"`) state management, `PharmaTraceUX` (`js/ux-enhancements.js`) modal/toast/dropdown/datepicker/validation utilities, `table.js` pagination/sorting/filtering engine, and `refinement.css` design tokens.
+Do **NOT** rewrite into React/Vue/Vite/Webpack, and do **NOT** merge or couple `Web/` with the Java backend (`Eclipse/com`) unless explicitly requested—they are maintained as **strictly separate projects**.
+
+---
+
+## 2. Project Overview
+**PharmaTrace Web** is a standalone browser-based Pharmaceutical Compliance, Manufacturing & Batch Traceability demonstration application running entirely on client-side `localStorage` (`PTStore`).
+- **User Perspective:** Authenticated users across 6 fixed roles (`Admin`, `Warehouse Manager`, `Manufacturing Manager`, `Operator`, `QC Analyst`, `Compliance Officer`) navigate a role-filtered sidebar shell (`index.html`) covering Dashboard KPIs, User Management, Inventory Management, Raw Material Verification, Batch Management, Manufacturing Activities, QC Testing, Deviation Management, Release Readiness, Batch Traceability, and Audit Trail.
+- **Communication with Backend:** **Zero backend HTTP/API calls.** `Web/` does not talk to the Java backend (`Eclipse/com`). All CRUD operations, stock deductions, deviations, release workflows, and audit logs execute in-browser against `localStorage` (`pt_db_v1`). `fetch()` is used exclusively by `js/app.js` to load static HTML shell components (`components/*.html`) and page views (`pages/*.html`).
+
+---
+
+## 3. Tech Stack & Dependencies
+- **Core Stack:** Zero-build Vanilla **HTML5**, **CSS3**, and **ES6+ JavaScript** (no `package.json`, no bundler, no framework).
+- **CSS / Icons / Typography (via CDN + local CSS):**
+  - **Google Fonts:** `'Roboto Condensed'` (`400, 500, 600, 700`) imported in `css/global.css` (fallback `'Arial Narrow', sans-serif`).
+  - **Icons:** Font Awesome **6.5.2** CDN (`https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css`).
+- **State & Storage:** Browser `localStorage` (`"pt_db_v1"`, `"isLoggedIn"`, `"loggedInUserId"`, `"loggedInName"`, `"loggedInEmail"`, `"loggedInRole"`, `"pt-sidebar-collapsed"`) + `sessionStorage` (`"pt:*"` helpers in `PharmaTraceUX.store`).
+- **Git Status:** Separate Git repository in `D:\PharmaTrace\Web\.git` currently on branch **`dev`**.
+
+---
+
+## 4. Directory & Component Architecture
+```text
+Web/
+├── index.html                          # Main app shell: #sidebar, #header, <main id="page-content">, #footer
+├── components/                         # Shared HTML partials fetched by js/app.js
+│   ├── sidebar.html                    # Collapsible left nav + PharmaTrace Compliance Suite SVG logo
+│   ├── header.html                     # Top bar: mobile menu btn, #pageTitle, profile dropdown + Logout
+│   └── footer.html                     # Static footer links (Privacy, Terms, Cookies)
+├── pages/                              # 17 HTML page fragments + standalone login & 404 pages
+│   ├── login.html, dashboard.html, userManagement.html, create_user.html,
+│   ├── inventory-management.html, raw-material-verification.html,
+│   ├── batch_management.html, batch_management_form.html,
+│   ├── manufacturing-activity-dashboard.html, manufacturing-activity-log.html,
+│   ├── qc-testing-dashboard.html, qc-testing-log.html,
+│   ├── deviations.html, release-readiness.html, batch_trace.html,
+│   ├── audit_trail.html, E_404.html
+├── css/                                # 21 stylesheets
+│   ├── global.css, sidebar.css, header.css, footer.css   # Shell & base table/chip/button styles
+│   ├── refinement.css                  # Design tokens (--pt-*), custom modals/toasts/accordions, responsive overrides
+│   └── <page>.css                      # Dynamic per-page stylesheet loaded/swapped by syncPageStylesheets()
+└── js/                                 # 23 scripts
+    ├── pt-store.js                     # Central LocalStorage DB, seed/migration, fixed 6-role RBAC, stock/batch calcs
+    ├── app.js                          # Auth guard, shell loader, SPA fragment router (loadPage), dynamic JS/CSS loader
+    ├── header.js                       # Profile dropdown, mobile sidebar drawer & Escape key handlers
+    ├── table.js                        # Shared pagination (10 rows/page), search/status/external filters, column sorting
+    ├── ux-enhancements.js              # window.PharmaTraceUX: toasts, custom pt-select/date pickers, modals, lifecycle accordions
+    ├── login.js, create_user.js, ...   # Page-specific scripts matching pages/<pageName>.html -> js/<pageName>.js
+    └── userDetails.js                  # Legacy standalone popup handler (superseded by inline modals)
+```
+
+---
+
+## 5. Routing & Pages Map
+`js/app.js` uses client-side DOM fragment routing (`loadPage(pageName)` fetches `pages/<pageName>.html`, injects `doc.body`, swaps page-specific `<link>` tags before `refinement.css`, and appends `js/<pageName>.js` as `#dynamicPageScript`). Unauthenticated visits redirect to `pages/login.html`. If a role lacks `PAGE_REQUIRED_PERMISSION[pageName]`, `app.js` renders an inline **Access Denied** view. Missing pages load `pages/E_404.html` inside an `<iframe>`.
+
+| Page / Route (`pageName`) | Access Rule (`PTStore.PAGE_REQUIRED_PERMISSION`) | Primary UI Functionality |
+|---|---|---|
+| `pages/login.html` | Public (standalone HTML) | Email/password sign-in, password eye toggle, quick-fill **Demo Role Chips**, audit login event |
+| `dashboard` | Authenticated (All 6 roles) | Dynamic KPI cards (Active, In Mfg, Under QC, Open Deviations), active batch table + detail modal |
+| `userManagement` | `USER_MANAGEMENT` (Admin) | Users table, inactive row grayscale, ID click edit modal (Role/Status + Audit Reason) |
+| `create_user` | `USER_MANAGEMENT` (Admin) | Create user form (live name/email/password/duplicate-email validation) |
+| `inventory-management` | `INVENTORY_VIEW` | Material list, supplier summary pills, arrival/expiry date filters, Add Material modal, detail modal showing `Recent Stock Movements` & `Used in Batches` deduplicated tags |
+| `raw-material-verification` | `MATERIAL_VERIFICATION_VIEW` | Verification table, status/analyst summary pills, Add Verification (deducts inventory), Edit delta/Reverse, Flag Material Deviation |
+| `batch_management` | `BATCH_VIEW` (Operator sees own + unassigned Pending) | Active batches, `DEVIATION HOLD` highlight, MFG/Target Release filters, Batch Details & Material Allocation editor + Raise Deviation |
+| `batch_management_form` | `BATCH_CREATE` | Batch creation with verified material stock checks & duplicate material quantity aggregation |
+| `manufacturing-activity-dashboard` | `MANUFACTURING_VIEW` | Unstarted pool chips, in-process table, Edit Activity modal, iframe/log trigger, Flag Deviation |
+| `manufacturing-activity-log` | `MANUFACTURING_CREATE` | Stage selector, preset/custom remarks, Start/Stop timestamp capture, `Done Manufacturing` toggle |
+| `qc-testing-dashboard` | `QC_VIEW` | QC pool chips (`Done Manufacturing` batches), test history, Edit QC Results, Flag Deviation |
+| `qc-testing-log` | `QC_CREATE` | Test selection (`Assay`, `Dissolution`, ..., `Done QC`), expected params/observed/Pass-Fail |
+| `deviations` | `DEVIATION_VIEW` | Open deviation pool & table, stage/severity/date filters; Compliance Officer investigation notes & Closed (`Resolved`/`Rejected`) workflow |
+| `release-readiness` | `RELEASE_REVIEW_VIEW` | Release pool (`Done QC` & zero open deviations) + Review Table, **4-stage Accordion Lifecycle Review Modal** |
+| `batch_trace` | `TRACEABILITY_VIEW` | Released batches table, location/MFG/Expiry/Release filters, **Batch Lifecycle Traceability Accordion Modal** |
+| `audit_trail` | `AUDIT_TRAIL_VIEW` (Admin, Compliance Officer) | Read-only compliance log, user/module/action/date-range filters, **CSV Export** (`PharmaTrace_Audit_trail.csv`) |
+| `E_404.html` | Fallback error view | 404 illustration + Return to Dashboard (`parent.loadPage("dashboard")`) |
+
+---
+
+## 6. LocalStorage Data Layer & State Flow
+Because there is no backend API, **`window.PTStore` (`js/pt-store.js`)** acts as both store and business-rule engine:
+- **Persistence Key:** `localStorage["pt_db_v1"]` (`_schemaVersion: 2` with automatic migration `migrateDbIfNeeded()` that canonicalizes legacy role aliases like `"QA Lead"` -> `"QC Analyst"` and reconciles initial verification stock deductions).
+- **Seed Collections:** `users` (`USR001`–`USR007`), `inventory` (`RM001`–`RM004`), `inventoryTransactions` (`TX001`–`TX004`), `verifications`, `batches` (`BT001`–`BT007`), `startedBatchIds`, `activities`, `qcTests`, `deviations`, `releaseReviews`, `auditLogs`.
+- **Auth & RBAC Flow:**
+  - `login.js` calls `PTStore.setSessionUser(user)`, sets `isLoggedIn = "true"` and `loggedIn*` keys in `localStorage`.
+  - `app.js` verifies `isLoggedIn === "true"` and non-`Inactive` status on load, hides unauthorized `.sidebar .menu li[data-page]` items (`applyRoleSidebar()`), and blocks direct calls to `loadPage(...)`.
+  - Feature buttons (`Add Material`, `Approve Release`, `Close Deviation`, etc.) check `PTStore.hasPermission(...)` and `PTStore.canRaiseDeviation(targetType, stageName)`.
+- **Derived Workflow Helpers in `PTStore`:**
+  - `computeBatchStatus(batch, db)` dynamically derives `"Discarded"`, `"Released"`, `"On Hold"` (via `isBatchHaltedByDeviation`), `"In Review"`/`"Rejected"`, `"QC Completed"`, `"QC Testing"`, `"Pending QC"`, `"In Progress"`, or `"Pending"`.
+  - Stock math: `getAvailableInventoryForMaterial`, `getTotalVerifiedForMaterial`, `getTotalAllocatedForMaterial`, `getAvailableVerifiedForMaterial`, `aggregateBatchMaterials`.
+
+---
+
+## 7. Design System & Styling Conventions
+Defined globally in `css/global.css` and overridden/unified in `css/refinement.css`:
+- **CSS Custom Properties (`:root` in `css/refinement.css`):**
+  - `--pt-primary: #176b75` / `--pt-primary-hover: #125760` / `--pt-primary-soft: #e7f3f3`
+  - `--pt-navy: #17324d`, `--pt-text: #26384a`, `--pt-muted: #718096`
+  - `--pt-page: #f3f6f9`, `--pt-surface: #ffffff`, `--pt-border: #e1e8ef`
+  - `--pt-radius: 12px`, `--pt-shadow: 0 4px 16px rgba(25, 48, 70, .055)`
+- **Typography:** `'Roboto Condensed', 'Arial Narrow', sans-serif`; fluid `.page-title` (`clamp(22px, 2vw, 28px)`).
+- **Layout Dimensions:** Fixed top header (`68px` height), collapsible left sidebar (`248px` expanded width persisted via `localStorage["pt-sidebar-collapsed"]`), `.main-wrapper` offset (`margin-top: 68px; margin-left: 248px`), `.card` (`padding: 20px; border-radius: 12px`).
+- **Status Chips (`status-chip` + `.pt-status-*`):** Color-coded pills (`ready`/`verified`/`approved`/`closed` green `#d8f3df`/`#187d3d`; `progress`/`released` blue `#dcecff`/`#0d5dd7`; `review`/`pending`/`delay` amber `#fff0c0`/`#a66600`; `open`/`failed`/`rejected`/`deviation` red `#ffd7d7`/`#b42318`; `hold`/`cancelled`/`blocked` gray `#e5e7eb`/`#374151`).
+- **Custom UI Controls (`PharmaTraceUX`):** Native `<select>` and `<input type="date">` elements are progressively enhanced into `.pt-select` dropdowns and custom date popovers; modals use `.pt-modal` / `ux.modal()` / `ux.formModal()`; accordions in Release Readiness and Batch Traceability use `<details class="pt-accordion">`.
+- **Responsive Breakpoints:**
+  - `@media (max-width: 900px)` (`refinement.css`): `.filter-grid` -> 2 cols; `.form-row`, `.pt-phase-facts`, `.pt-detail-grid` -> 1 col.
+  - `@media (max-width: 768px)` (`global.css` & `refinement.css`): collapses sidebar margin to `0`, switches `.filter-row` & `.table-footer` to stacked column layout, `.batch-grid` & `.filter-grid` -> 1 col.
+
+---
+
+## 8. Current Implementation Status
+- **Completed & Working:**
+  - Full 11-module LocalStorage interactive SPA with fixed 6-role RBAC enforcement (matching backend rules), login/logout + Inactive account lockout, toast notifications, sortable/paginated shared tables (`10` rows/page), date-range filtering, CSV audit export, material-to-batch usage tags, and expanded 4-stage accordion lifecycle popups (`openLifecycleAccordionModal`).
+- **In-Progress / Mocked / Legacy / Placeholders:**
+  - **100% Mocked Persistence via Seed Data:** Uses `PTStore.createSeedData()` in `localStorage` (`pt_db_v1`) rather than live API calls.
+  - **Demo Quick-Login & Unhashed Seed Passwords (`js/login.js`, `js/pt-store.js`):** Login page renders clickable role buttons (`#demoRoleChips`) prefilling password `"Pharma@123"`; seed users have `passwordHash: ""` (login only checks exact plaintext match when `passwordHash` is non-empty; `create_user.js` saves plaintext passwords into `passwordHash` in LocalStorage for demo simplicity).
+  - **Static Footer Links (`components/footer.html`):** Privacy Policy, Terms & Conditions, and Cookies use `href="#..." onclick="return false;"` placeholders.
+  - **Legacy/Orphaned Script (`js/userDetails.js`):** Uses `postMessage` for an old iframe user-details popup; superseded by the inline modal inside `js/userManagement.js`.
+  - **Hybrid Popup Iframes:** `manufacturing-activity-dashboard` / `qc-testing-dashboard` still contain popup iframe hooks (`#activityFrame`, `#qcFrame`) alongside `window.parent.PTStore` fallback checks in `manufacturing-activity-log.js` / `qc-testing-log.js`.
+
+---
+
+## 9. Coding Conventions & Constraints
+- **IIFE & Script Re-Execution:** Every page script (`js/<page>.js`) MUST wrap its code in an IIFE `(function () { ... })()` because `app.js` dynamically removes and reloads `#dynamicPageScript` on navigation; avoid polluting `window` with page-level `const`/`let` bindings.
+- **Always Route Data Through `PTStore`:** Read/write entities via `PTStore.getDb()` / `PTStore.saveDb()`, call `PTStore.addAudit(...)` on every state change, `PTStore.addInventoryTransaction(...)` on inventory adjustments, and `PTStore.hasPermission(...)` before allowing restricted UI actions.
+- **Use Shared Table & UX APIs:** Mark tables with `data-table` (and `data-preserve-actions="true"` if keeping Action columns), refresh with `window.refreshSharedTable?.(table)` and `table.__ptExternalFilter`, and call `window.PharmaTraceUX?.toast(...)`, `ux.modal(...)`, `ux.formModal(...)`, `ux.promptAuditReason(...)`, `ux.validateForm(...)` instead of native `alert()`/`confirm()`/`prompt()`.
+- **CSS Layering Order:** Page-specific CSS loads dynamically *before* `css/refinement.css`, so global theme tokens and responsive overrides in `refinement.css` take precedence. Never hardcode conflicting layout margins for `.main-wrapper` inside page CSS.
+- **Safe HTML Rendering:** Escape user-provided/dynamic strings (as done in `ux-enhancements.js`'s `escapeHtml` / `textContent`) when rendering into modals or tables, and verify both desktop and `<= 768px` mobile layouts.
